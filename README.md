@@ -7,7 +7,7 @@ Proyek UAS Mata Kuliah **Sistem Informasi Kehutanan**, Program Studi Teknologi R
 - **URL Aplikasi (Vercel):** *(isi setelah deploy)*
 
 ## Tangkapan Layar
-
+![Tangkapan Layar](screenshot.png)
 
 ## Cara Menjalankan Secara Lokal
 Aplikasi ini 100% statis (HTML, Tailwind CSS CDN, Vanilla JS, Chart.js, PapaParse) tanpa backend atau database.
