@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kalender Panas Risiko Kebakaran Gambut — Sabangau</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    .heatmap-cell { transition: transform 0.12s ease, box-shadow 0.12s ease; }
+    .heatmap-cell:hover { transform: scale(1.12); z-index: 10; }
+    .heatmap-cell.active-cell { outline: 2px solid #0f172a; outline-offset: 1px; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased">
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-600"></span>
+          <h1 class="text-base sm:text-lg font-semibold text-slate-900 tracking-tight">
+            Kalender Panas Risiko Gambut — Sabangau
+          </h1>
+        </div>
+        <p class="text-xs text-slate-500">
+          Sistem Peringatan Dini Kebakaran Lahan Gambut · Konsep NIM 5 (Pengelola)
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <label class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-md hover:bg-slate-50 text-slate-700">
+          <span>Unggah CSV</span>
+          <input id="csvUpload" type="file" accept=".csv" class="hidden" />
+        </label>
+        <button id="btnExportCsv" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-slate-900 text-white rounded-md hover:bg-slate-800">
+          Ekspor Hasil CSV
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigasi Tab -->
+    <nav class="max-w-6xl mx-auto px-4 flex gap-1 overflow-x-auto border-t border-slate-100 text-xs sm:text-sm">
+      <button data-tab="kalender" class="tab-btn px-3 py-2.5 font-medium border-b-2 border-slate-900 text-slate-900 whitespace-nowrap">
+        Kalender Risiko
+      </button>
+      <button data-tab="data" class="tab-btn px-3 py-2.5 font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">
+        Data &amp; Imputasi (W1–W2)
+      </button>
+      <button data-tab="evaluasi" class="tab-btn px-3 py-2.5 font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">
+        Evaluasi &amp; Proyeksi (W3–W4)
+      </button>
+      <button data-tab="metodologi" class="tab-btn px-3 py-2.5 font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">
+        Aturan &amp; Metodologi (W5–W6)
+      </button>
+    </nav>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+
+    <!-- Banner Ringkasan Eksekutif -->
+    <section id="kpiGrid" class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      <div class="bg-white border border-slate-200 rounded-lg p-3.5">
+        <p class="text-xs text-slate-500">Total Pengamatan</p>
+        <p id="kpiTotal" class="text-xl font-semibold text-slate-900 mt-1">-</p>
+        <p id="kpiMissing" class="text-[11px] text-slate-500 mt-0.5">-</p>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-lg p-3.5">
+        <p class="text-xs text-emerald-700 font-medium">Risiko Rendah (0–75)</p>
+        <p id="kpiRendah" class="text-xl font-semibold text-emerald-700 mt-1">-</p>
+        <p class="text-[11px] text-slate-500 mt-0.5">hari dalam periode</p>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-lg p-3.5">
+        <p class="text-xs text-amber-700 font-medium">Risiko Sedang (76–150)</p>
+        <p id="kpiSedang" class="text-xl font-semibold text-amber-700 mt-1">-</p>
+        <p class="text-[11px] text-slate-500 mt-0.5">hari dalam periode</p>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-lg p-3.5">
+        <p class="text-xs text-orange-700 font-medium">Risiko Tinggi (151–225)</p>
+        <p id="kpiTinggi" class="text-xl font-semibold text-orange-700 mt-1">-</p>
+        <p class="text-[11px] text-slate-500 mt-0.5">hari dalam periode</p>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-lg p-3.5 col-span-2 lg:col-span-1">
+        <p class="text-xs text-rose-700 font-medium">Risiko Ekstrem (226–300)</p>
+        <p id="kpiEkstrem" class="text-xl font-semibold text-rose-700 mt-1">-</p>
+        <p class="text-[11px] text-slate-500 mt-0.5">hari dalam periode</p>
+      </div>
+    </section>
+
+    <!-- TAB 1: KALENDER PANAS RISIKO (KONSEP UTAMA NIM 5) -->
+    <section id="tab-kalender" class="tab-panel space-y-5">
+      <div class="bg-white border border-slate-200 rounded-lg p-4 sm:p-5">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">Heatmap Kalender Risiko Harian (Hari 1–192 + Proyeksi h=4)</h2>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Klik kotak hari mana saja untuk melihat detail sensor, status imputasi, rincian skor, dan rekomendasi tindakan.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <select id="filterImputasi" class="border border-slate-300 rounded-md px-2.5 py-1.5 bg-white text-slate-700">
+              <option value="linear">Basis: Interpolasi Linier</option>
+              <option value="ma">Basis: Moving Average</option>
+            </select>
+            <select id="filterKelas" class="border border-slate-300 rounded-md px-2.5 py-1.5 bg-white text-slate-700">
+              <option value="ALL">Semua Kelas Risiko</option>
+              <option value="Rendah">Rendah</option>
+              <option value="Sedang">Sedang</option>
+              <option value="Tinggi">Tinggi</option>
+              <option value="Ekstrem">Ekstrem</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Legenda -->
+        <div class="flex flex-wrap items-center gap-4 text-xs text-slate-600 mb-4 pb-3 border-b border-slate-100">
+          <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-emerald-400"></span> Rendah (0–75)</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-amber-300"></span> Sedang (76–150)</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-orange-400"></span> Tinggi (151–225)</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-rose-600"></span> Ekstrem (226–300)</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded border-2 border-dashed border-slate-900 bg-slate-100"></span> Data Diimputasi</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded ring-2 ring-indigo-600 bg-indigo-50"></span> Proyeksi (h=1..4)</span>
+        </div>
+
+        <!-- Grid Kalender + Panel Detail -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div class="lg:col-span-2">
+            <div id="heatmapContainer" class="space-y-4"></div>
+          </div>
+
+          <!-- Detail Hari Terpilih -->
+          <aside class="bg-slate-50 border border-slate-200 rounded-lg p-4 h-fit sticky top-28">
+            <div class="flex items-center justify-between border-b border-slate-200 pb-2.5 mb-3">
+              <div>
+                <p class="text-xs text-slate-500">Detail Harian</p>
+                <h3 id="detailDayTitle" class="text-base font-semibold text-slate-900">Hari ke-1</h3>
+              </div>
+              <span id="detailBadge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                Rendah
+              </span>
+            </div>
+
+            <div class="space-y-2 text-xs">
+              <div class="flex justify-between"><span class="text-slate-500">Skor Risiko (0–300)</span><span id="detailScore" class="font-semibold text-slate-900">-</span></div>
+              <div class="flex justify-between"><span class="text-slate-500">Muka Air Tanah (WT)</span><span id="detailWT" class="font-medium">-</span></div>
+              <div class="flex justify-between"><span class="text-slate-500">Status Ambang (-0,4 m)</span><span id="detailThreshold" class="font-medium">-</span></div>
+              <div class="flex justify-between"><span class="text-slate-500">Kelembapan Tanah (SM)</span><span id="detailSM" class="font-medium">-</span></div>
+              <div class="flex justify-between"><span class="text-slate-500">Suhu Permukaan (Temp)</span><span id="detailTemp" class="font-medium">-</span></div>
+              <div class="flex justify-between"><span class="text-slate-500">Curah Hujan (Rf)</span><span id="detailRf" class="font-medium">-</span></div>
+              <div class="flex justify-between"><span class="text-slate-500">Status Data</span><span id="detailStatus" class="font-medium">-</span></div>
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-slate-200">
+              <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">Rekomendasi Tindakan</p>
+              <p id="detailAction" class="text-xs text-slate-700 leading-relaxed">-</p>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: DATA & IMPUTASI (W1 - W2) -->
+    <section id="tab-data" class="tab-panel hidden space-y-5">
+      <div class="bg-white border border-slate-200 rounded-lg p-4 sm:p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">Grafik Deret Waktu &amp; Perbandingan Imputasi (W1–W2)</h2>
+            <p class="text-xs text-slate-500">
+              Titik kosong (missing) ditandai jelas dan dibandingkan antara Interpolasi Linier vs Moving Average (jendela 7 hari).
+            </p>
+          </div>
+          <select id="varSelect" class="border border-slate-300 rounded-md px-3 py-1.5 text-xs bg-white text-slate-700">
+            <option value="Water Table">Muka Air Tanah (Water Table, m)</option>
+            <option value="Soil Moisture">Kelembapan Tanah (Soil Moisture, %)</option>
+            <option value="Temperature">Suhu Permukaan (Temperature, °C)</option>
+            <option value="Rainfall">Curah Hujan (Rainfall)</option>
+          </select>
+        </div>
+        <div class="h-72 sm:h-80">
+          <canvas id="imputationChart"></canvas>
+        </div>
+        <div id="missingInfoBox" class="mt-3 text-xs bg-slate-50 border border-slate-200 rounded p-3 text-slate-600"></div>
+      </div>
+
+      <!-- Tabel Data -->
+      <div class="bg-white border border-slate-200 rounded-lg p-4 sm:p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+          <h3 class="text-sm font-semibold text-slate-900">Tabel Pengamatan Sensor (192 Hari)</h3>
+          <label class="inline-flex items-center gap-2 text-xs text-slate-600">
+            <input id="onlyMissingToggle" type="checkbox" class="rounded border-slate-300" />
+            Tampilkan baris dengan data hilang saja
+          </label>
+        </div>
+        <div class="overflow-x-auto max-h-96 border border-slate-200 rounded">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-100 text-slate-700 sticky top-0">
+              <tr>
+                <th class="px-3 py-2">Hari</th>
+                <th class="px-3 py-2">WT Asli (m)</th>
+                <th class="px-3 py-2">WT Linier</th>
+                <th class="px-3 py-2">WT MovAvg</th>
+                <th class="px-3 py-2">SM (%)</th>
+                <th class="px-3 py-2">Temp (°C)</th>
+                <th class="px-3 py-2">Rainfall</th>
+                <th class="px-3 py-2">Kelas Risiko</th>
+              </tr>
+            </thead>
+            <tbody id="dataTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: EVALUASI IMPUTASI & PROYEKSI (W3 - W4) -->
+    <section id="tab-evaluasi" class="tab-panel hidden space-y-5">
+      <!-- W3: Evaluasi Imputasi -->
+      <div class="bg-white border border-slate-200 rounded-lg p-4 sm:p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">Evaluasi Akurasi Imputasi — Masking Acak 10% (W3)</h2>
+            <p class="text-xs text-slate-500">
+              Sekitar 10% nilai diketahui disembunyikan acak (19 titik per variabel), diimputasi ulang, lalu diuji dengan RMSE dan MAPE.
+            </p>
+          </div>
+          <button id="btnResample" class="px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-md hover:bg-slate-50">
+            Acak Ulang Sampel 10%
+          </button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border border-slate-200 rounded">
+            <thead class="bg-slate-100 text-slate-700">
+              <tr>
+                <th class="px-3 py-2.5">Variabel</th>
+                <th class="px-3 py-2.5">RMSE Linier</th>
+                <th class="px-3 py-2.5">RMSE Moving Avg</th>
+                <th class="px-3 py-2.5">MAPE Linier</th>
+                <th class="px-3 py-2.5">MAPE Moving Avg</th>
+                <th class="px-3 py-2.5">Metode Terbaik (RMSE)</th>
+              </tr>
+            </thead>
+            <tbody id="evalTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+        <p id="evalSeedNote" class="text-[11px] text-slate-500 mt-2"></p>
+      </div>
+
+      <!-- W4: Proyeksi h=4 -->
+      <div class="bg-white border border-slate-200 rounded-lg p-4 sm:p-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">Proyeksi Muka Air Tanah h=4 Langkah ke Depan (W4)</h2>
+            <p class="text-xs text-slate-500">
+              Menggunakan Regresi Linier pada N titik terakhir hasil imputasi linier untuk menangkap tren jangka pendek.
+            </p>
+          </div>
+          <select id="projWindowSelect" class="border border-slate-300 rounded-md px-3 py-1.5 text-xs bg-white text-slate-700">
+            <option value="14" selected>Jendela N = 14 hari terakhir (default)</option>
+            <option value="7">Jendela N = 7 hari terakhir</option>
+            <option value="30">Jendela N = 30 hari terakhir</option>
+          </select>
+        </div>
+
+        <div class="h-64 sm:h-72 mb-4">
+          <canvas id="projectionChart"></canvas>
+        </div>
+
+        <div id="projectionCards" class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4"></div>
+
+        <div class="bg-slate-50 border border-slate-200 rounded p-3.5 text-xs text-slate-700 leading-relaxed">
+          <strong>Alasan Pemilihan Metode:</strong> Regresi linier pada <strong>N = 14 hari terakhir</strong> dipilih karena dinamika muka air tanah gambut sangat dipengaruhi rezim hujan/kemarau dua mingguan terakhir. Menggunakan seluruh 192 hari akan terdistorsi oleh perubahan musiman jangka panjang, sedangkan regresi linier jangka pendek bersifat ringan di browser, transparan, dan mudah dijelaskan kepada pengelola lapangan.
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: ATURAN RISIKO & METODOLOGI (W5 - W6) -->
+    <section id="tab-metodologi" class="tab-panel hidden space-y-5">
+      <!-- W5: Aturan Klasifikasi Risiko -->
+      <div class="bg-white border border-slate-200 rounded-lg p-4 sm:p-5 space-y-4">
+        <div>
+          <h2 class="text-base font-semibold text-slate-900">Aturan Klasifikasi Risiko &amp; Rekomendasi Tindakan (W5)</h2>
+          <p class="text-xs text-slate-500 mt-0.5">
+            Skor komposit skala 0–300 yang mengacu pada ambang kritis muka air tanah PP No. 57 Tahun 2016 (-0,4 m) dan skala visualisasi peatfr-web.
+          </p>
+        </div>
+
+        <div class="bg-slate-50 border border-slate-200 rounded p-3.5 text-xs text-slate-700 space-y-1.5">
+          <p class="font-semibold text-slate-900">Rumus Skor Transparan (0–300):</p>
+          <ul class="list-disc pl-5 space-y-1">
+            <li><strong>Defisit Muka Air Tanah (maks. 180 poin):</strong> Jika WT &ge; -0,4 m maka 0; jika WT &lt; -0,4 m maka <code>min(180, ((-0.4 - WT) / 0.65) × 180)</code>.</li>
+            <li><strong>Kekeringan Kelembapan Tanah (maks. 70 poin):</strong> Jika SM &ge; 60% maka 0; selain itu <code>min(70, ((60 - SM) / 45) × 70)</code>.</li>
+            <li><strong>Tekanan Suhu Permukaan (maks. 50 poin):</strong> Jika Temp &le; 30°C maka 0; selain itu <code>min(50, ((Temp - 30) / 6.5) × 50)</code>.</li>
+            <li><strong>Mitigasi Curah Hujan (-30 hingga 0 poin):</strong> Jika Rainfall &gt; 0 maka dikurangi <code>min(30, (Rainfall / 0.05) × 30)</code>.</li>
+          </ul>
+          <p class="text-[11px] text-slate-500 pt-1">Total skor dibatasi pada rentang [0, 300] agar selaras dengan empat kelas kerentanan gambut.</p>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border border-slate-200 rounded">
+            <thead class="bg-slate-100 text-slate-700">
+              <tr>
+                <th class="px-3 py-2.5">Kelas Risiko</th>
+                <th class="px-3 py-2.5">Rentang Skor</th>
+                <th class="px-3 py-2.5">Rekomendasi Tindakan bagi Pengelola</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              <tr>
+                <td class="px-3 py-2.5 font-semibold text-emerald-700">Rendah</td>
+                <td class="px-3 py-2.5">0 – 75</td>
+                <td class="px-3 py-2.5">Lakukan pemantauan rutin harian pada sekat kanal dan pastikan sensor lapangan berfungsi normal.</td>
+              </tr>
+              <tr>
+                <td class="px-3 py-2.5 font-semibold text-amber-700">Sedang</td>
+                <td class="px-3 py-2.5">76 – 150</td>
+                <td class="px-3 py-2.5">Tingkatkan frekuensi patroli darat, periksa kondisi sekat kanal untuk menahan laju penurunan muka air tanah.</td>
+              </tr>
+              <tr>
+                <td class="px-3 py-2.5 font-semibold text-orange-700">Tinggi</td>
+                <td class="px-3 py-2.5">151 – 225</td>
+                <td class="px-3 py-2.5">Siagakan regu pemadam (Manggala Agni/MPA), aktifkan pembasahan lahan (rewetting), dan larang pembakaran di sekitar konsesi.</td>
+              </tr>
+              <tr>
+                <td class="px-3 py-2.5 font-semibold text-rose-700">Ekstrem</td>
+                <td class="px-3 py-2.5">226 – 300</td>
+                <td class="px-3 py-2.5">Tetapkan status siaga darurat kebakaran, mobilisasi penuh pompa air dan patroli 24 jam, serta koordinasi langsung dengan BPBD setempat.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- W6: Metodologi & Keterbatasan -->
+      <div class="bg-white border border-slate-200 rounded-lg p-4 sm:p-5 space-y-3 text-xs sm:text-sm text-slate-700 leading-relaxed">
+        <h2 class="text-base font-semibold text-slate-900">Metodologi, Sumber Data, dan Keterbatasan (W6)</h2>
+
+        <div class="p-3 bg-rose-50 border border-rose-200 rounded text-rose-800 text-xs">
+          <strong>Pernyataan Penting:</strong> Aplikasi web ini dibuat semata-mata untuk keperluan akademik (UAS Sistem Informasi Kehutanan) dan <strong>bukan merupakan alat peringatan dini resmi</strong>. Keputusan operasional penanggulangan kebakaran lahan gambut harus tetap merujuk pada kanal resmi BMKG, BRGM, KLHK, dan BPBD.
+        </div>
+
+        <p>
+          <strong>Sumber Data &amp; Alur Pengolahan:</strong> Dataset yang digunakan adalah 192 pengamatan harian lahan gambut Sabangau, Kalimantan Tengah, yang memuat variabel suhu permukaan (<em>Temperature</em>), muka air tanah (<em>Water Table</em>), kelembapan tanah (<em>Soil Moisture</em>), dan curah hujan (<em>Rainfall</em>) dengan kekosongan data alami pada hari ke-114 hingga 116 serta hari ke-145. Seluruh pemrosesan dilakukan secara statis di peramban (JavaScript) tanpa server backend. Kekosongan data ditangani dengan dua metode imputasi, yaitu <em>Interpolasi Linier</em> dan <em>Moving Average</em> berjendela 7 hari, kemudian dievaluasi menggunakan skema penyembunyian acak (<em>random masking</em>) 10% data diketahui untuk menghitung nilai galat RMSE dan MAPE sebagaimana prinsip uji akurasi deret waktu.
+        </p>
+
+        <p>
+          <strong>Proyeksi &amp; Asumsi:</strong> Proyeksi muka air tanah empat langkah ke depan (<em>h = 4</em>) menerapkan regresi linier sederhana terhadap 14 titik pengamatan terakhir sebagai pendekatan ringan pengganti model deret waktu kompleks (ARIMA/LSTM/GRU) pada paket <code>peatfr</code>. Klasifikasi risiko mengacu pada ambang regulasi muka air tanah kritis -0,4 m (PP No. 57 Tahun 2016) yang dikombinasikan dengan kelembapan tanah, suhu permukaan, dan curah hujan ke dalam indeks transparan 0–300. Karena seluruh pengamatan di dataset Sabangau berada di bawah -0,4 m, pembobotan gradasi defisit digunakan agar perbedaan tingkat kerentanan antarhari tetap terbaca oleh pengelola.
+        </p>
+
+        <p>
+          <strong>Keterbatasan:</strong> Pertama, metode imputasi univariat belum mempertimbangkan korelasi silang antarvariabel (misalnya lonjakan muka air akibat hujan deras). Kedua, proyeksi regresi linier mengasumsikan tren konstan dan tidak memasukkan prakiraan curah hujan meteorologis sehingga akurasinya menurun jika terjadi hujan mendadak. Ketiga, skor risiko 0–300 pada aplikasi ini merupakan penyederhanaan edukatif dan bukan perhitungan indeks PFVI penuh.
+        </p>
+
+        <div class="pt-2 border-t border-slate-200 text-xs text-slate-600">
+          <p class="font-semibold text-slate-800 mb-1">Rujukan Keilmuan &amp; Pustaka:</p>
+          <ul class="list-disc pl-5 space-y-1">
+            <li>Mahdiyasa et al. (2025), <em>Ecological Informatics</em>, doi:10.1016/j.ecoinf.2025.103532; repositori <code>github.com/mellygsln/peatfr</code>.</li>
+            <li>Taufik et al. (2022), <em>Agricultural and Forest Meteorology</em>.</li>
+            <li>Peraturan Pemerintah (PP) No. 57 Tahun 2016 tentang Perlindungan dan Pengelolaan Ekosistem Gambut (ambang muka air tanah -0,4 m).</li>
+            <li>Syam'ani (2025), <em>Pemrosesan Citra Penginderaan Jauh Berbasis Python dan Google Earth Engine, Vol. 1: Fundamentals</em> (ULM Press) — Bab II.E–F, Bab III.D, III.H, III.J.</li>
+            <li>Pustaka kode: Tailwind CSS, Chart.js 4, dan PapaParse 5.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="max-w-6xl mx-auto px-4 py-6 text-center text-xs text-slate-400">
+    UAS Sistem Informasi Kehutanan · Prodi TRPL Politeknik Pertanian Negeri Samarinda · 2026
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
