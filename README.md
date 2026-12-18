@@ -4,7 +4,7 @@ Proyek UAS Mata Kuliah **Sistem Informasi Kehutanan**, Program Studi Teknologi R
 
 - **Konsep Tampilan (Digit Akhir NIM 5):** Kalender Panas Risiko (*Heatmap* kalender risiko harian untuk seluruh periode 192 hari + 4 hari proyeksi)
 - **Pengguna Sasaran:** Pengelola lahan gambut
-- **URL Aplikasi (Vercel):** *(isi setelah deploy)*
+- **URL Aplikasi (Vercel):** (https://kalender-risiko-gambut.vercel.app)
 
 ## Tangkapan Layar
 ![Tangkapan Layar](screenshot.png) 
