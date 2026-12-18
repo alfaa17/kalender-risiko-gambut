@@ -8,6 +8,7 @@ Proyek UAS Mata Kuliah **Sistem Informasi Kehutanan**, Program Studi Teknologi R
 
 ## Tangkapan Layar
 ![Tangkapan Layar](screenshot.png)
+image.png
 
 ## Cara Menjalankan Secara Lokal
 Aplikasi ini 100% statis (HTML, Tailwind CSS CDN, Vanilla JS, Chart.js, PapaParse) tanpa backend atau database.
